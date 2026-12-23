@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Sun-Earth Lagrange Points (L1–L5) & Aditya-L1 Simulation</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  body, html {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #03050a;
+    color: #e2e8f0;
+  }
+  #canvas-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Labels overlay */
+  #labels-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+    overflow: hidden;
+  }
+  .space-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(10, 15, 28, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    backdrop-filter: blur(4px);
+    white-space: nowrap;
+    letter-spacing: 0.3px;
+    transition: opacity 0.2s ease, transform 0.1s linear;
+  }
+  .label-sun { color: #fde047; border-color: rgba(253, 224, 71, 0.6); font-size: 13px; }
+  .label-earth { color: #38bdf8; border-color: rgba(56, 189, 248, 0.6); font-size: 13px; }
+  .label-l1 { color: #fb923c; border-color: rgba(251, 146, 60, 0.7); }
+  .label-aditya { color: #f43f5e; border-color: rgba(244, 63, 94, 0.8); background: rgba(35, 10, 20, 0.85); font-size: 11px; }
+  .label-l2 { color: #c084fc; border-color: rgba(192, 132, 252, 0.6); }
+  .label-l3 { color: #94a3b8; border-color: rgba(148, 163, 184, 0.5); }
+  .label-l45 { color: #34d399; border-color: rgba(52, 211, 153, 0.6); }
+
+  /* HUD Header */
+  #hud-header {
+    position: absolute;
+    top: 18px;
+    left: 22px;
+    z-index: 10;
+    pointer-events: none;
+    max-width: 440px;
+  }
+  #hud-header h1 {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: #f8fafc;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+  }
+  #hud-header p {
+    font-size: 12.5px;
+    color: #94a3b8;
+    margin-top: 4px;
+    line-height: 1.4;
+  }
+  #phase-badge {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #7dd3fc;
+  }
+
+  /* Top Right Timer & Physics Legend */
+  #hud-topright {
+    position: absolute;
+    top: 18px;
+    right: 22px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+  }
+  .timer-card {
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    backdrop-filter: blur(8px);
+    padding: 10px 16px;
+    border-radius: 12px;
+    text-align: right;
+    min-width: 195px;
+  }
+  .timer-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #94a3b8;
+  }
+  .timer-value {
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #f8fafc;
+    margin-top: 2px;
+  }
+  .progress-bar-bg {
+    width: 100%;
+    height: 4px;
+    background: rgba(255,255,255,0.12);
+    border-radius: 2px;
+    margin-top: 6px;
+    overflow: hidden;
+  }
+  .progress-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #38bdf8, #fb923c);
+    transition: width 0.1s linear;
+  }
+
+  /* Bottom Control Dock */
+  #control-dock {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: rgba(15, 23, 42, 0.82);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    backdrop-filter: blur(10px);
+    padding: 10px 14px;
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+    max-width: 96vw;
+  }
+  button {
+    background: rgba(30, 41, 59, 0.85);
+    color: #e2e8f0;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    padding: 7px 13px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  button:hover {
+    background: rgba(51, 65, 85, 0.95);
+    border-color: rgba(148, 163, 184, 0.6);
+    transform: translateY(-1px);
+  }
+  button.active {
+    background: rgba(2, 132, 199, 0.35);
+    border-color: #38bdf8;
+    color: #ffffff;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+  }
+  button#btn-playpause {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #fff;
+    min-width: 92px;
+    justify-content: center;
+  }
+  button#btn-playpause.paused {
+    background: #d97706;
+    border-color: #fbbf24;
+  }
+  .divider {
+    width: 1px;
+    height: 22px;
+    background: rgba(148, 163, 184, 0.25);
+    margin: 0 4px;
+  }
+
+  /* Info card bottom-left */
+  #info-box {
+    position: absolute;
+    bottom: 84px;
+    left: 22px;
+    z-index: 9;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    backdrop-filter: blur(6px);
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+    max-width: 310px;
+    line-height: 1.45;
+    pointer-events: none;
+  }
+  #info-box strong {
+    color: #fb923c;
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-container">
+  <canvas id="simCanvas"></canvas>
+</div>
+
+<div id="labels-layer">
+  <div id="lbl-sun" class="space-label label-sun">☀ Sun (M₁)</div>
+  <div id="lbl-earth" class="space-label label-earth">🌍 Earth (M₂)</div>
+  <div id="lbl-l1" class="space-label label-l1">L1 (1.5M km)</div>
+  <div id="lbl-aditya" class="space-label label-aditya">🛰 Aditya-L1 Halo Orbit</div>
+  <div id="lbl-l2" class="space-label label-l2">L2 (JWST)</div>
+  <div id="lbl-l3" class="space-label label-l3">L3</div>
+  <div id="lbl-l4" class="space-label label-l45">L4 (+60° Trojan)</div>
+  <div id="lbl-l5" class="space-label label-l45">L5 (-60° Trojan)</div>
+</div>
+
+<div id="hud-header">
+  <h1>Sun–Earth Lagrange Points (L1–L5)</h1>
+  <p>Restricted Three-Body Equilibrium &amp; Aditya-L1 3D Halo Orbit</p>
+  <div id="phase-badge">Tour Phase 1/4: Angled 3D Perspective</div>
+</div>
+
+<div id="hud-topright">
+  <div class="timer-card">
+    <div class="timer-label">2-Minute Tour Cycle</div>
+    <div class="timer-value" id="timer-display">00:00 / 02:00</div>
+    <div class="progress-bar-bg">
+      <div class="progress-bar-fill" id="tour-progress"></div>
+    </div>
+  </div>
+</div>
+
+<div id="info-box" id="physics-note">
+  <strong>Physics Insight:</strong> At L1–L5, the combined gravitational pull of the Sun and Earth equals the centripetal force required to co-orbit with the same angular velocity (ω).
+</div>
+
+<div id="control-dock">
+  <button id="btn-playpause">⏸ Pause</button>
+  <button id="btn-auto" class="active" title="Resume automated 2-minute camera tour">🎥 Auto Tour</button>
+  <div class="divider"></div>
+  <button class="angle-btn" data-angle="angled">1. Angled 3D</button>
+  <button class="angle-btn" data-angle="top">2. Top-Down Plane</button>
+  <button class="angle-btn" data-angle="l1">3. L1 &amp; Aditya-L1</button>
+  <button class="angle-btn" data-angle="wide">4. Wide Rotating</button>
+</div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+
+  // UI Elements
+  const btnPlayPause = document.getElementById('btn-playpause');
+  const btnAuto = document.getElementById('btn-auto');
+  const angleBtns = document.querySelectorAll('.angle-btn');
+  const timerDisplay = document.getElementById('timer-display');
+  const tourProgress = document.getElementById('tour-progress');
+  const phaseBadge = document.getElementById('phase-badge');
+  const infoBox = document.getElementById('info-box');
+
+  const labels = {
+    sun: document.getElementById('lbl-sun'),
+    earth: document.getElementById('lbl-earth'),
+    l1: document.getElementById('lbl-l1'),
+    aditya: document.getElementById('lbl-aditya'),
+    l2: document.getElementById('lbl-l2'),
+    l3: document.getElementById('lbl-l3'),
+    l4: document.getElementById('lbl-l4'),
+    l5: document.getElementById('lbl-l5')
+  };
+
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Simulation State
+  let isPlaying = true;
+  let isAutoTour = true;
+  let tourTime = 0; // 0 to 120 seconds
+  const TOUR_DURATION = 120.0;
+  let simTime = 0;
+
+  // Orbital Parameters (Visual Scale for clear 3D readability)
+  const R_EARTH = 210;
+  const R_L1 = 158;   // Exaggerated slightly from 0.99 AU so Halo orbit is crystal clear
+  const R_L2 = 262;
+  const R_L3 = 210;
+  const ANGULAR_SPEED = (Math.PI * 2) / 36; // 1 full Earth year every 36 seconds
+
+  // Camera State (Spherical coordinates around a 3D target point)
+  // yaw: azimuth angle, pitch: elevation from orbital plane (0 = edge-on, PI/2 = top-down)
+  let cam = {
+    yaw: 0.6,
+    pitch: 0.52,
+    dist: 640,
+    tx: 0,
+    ty: 0,
+    tz: 0
+  };
+
+  let manualTarget = null;
+  let isDragging = false;
+  let lastMouse = { x: 0, y: 0 };
+
+  // Starfield Background (3D points)
+  const stars = [];
+  for (let i = 0; i < 420; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const r = 1400 + Math.random() * 800;
+    stars.push({
+      x: r * Math.sin(phi) * Math.cos(theta),
+      y: r * Math.cos(phi),
+      z: r * Math.sin(phi) * Math.sin(theta),
+      size: Math.random() * 1.6 + 0.4,
+      alpha: Math.random() * 0.6 + 0.3
+    });
+  }
+
+  // Controls Interaction
+  btnPlayPause.addEventListener('click', () => {
+    isPlaying = !isPlaying;
+    if (isPlaying) {
+      btnPlayPause.innerHTML = '⏸ Pause';
+      btnPlayPause.classList.remove('paused');
+    } else {
+      btnPlayPause.innerHTML = '▶ Play';
+      btnPlayPause.classList.add('paused');
+    }
+  });
+
+  btnAuto.addEventListener('click', () => {
+    isAutoTour = true;
+    manualTarget = null;
+    btnAuto.classList.add('active');
+    angleBtns.forEach(b => b.classList.remove('active'));
+  });
+
+  angleBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-angle');
+      isAutoTour = false;
+      manualTarget = mode;
+      btnAuto.classList.remove('active');
+      angleBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+
+      // Jump tourTime to the start of that phase so timer reflects the view cleanly
+      if (mode === 'angled') tourTime = 0;
+      if (mode === 'top') tourTime = 30;
+      if (mode === 'l1') tourTime = 60;
+      if (mode === 'wide') tourTime = 90;
+    });
+  });
+
+  // Mouse / Touch drag to inspect manually
+  canvas.addEventListener('pointerdown', (e) => {
+    isDragging = true;
+    lastMouse = { x: e.clientX, y: e.clientY };
+    if (isAutoTour) {
+      isAutoTour = false;
+      manualTarget = 'free';
+      btnAuto.classList.remove('active');
+      angleBtns.forEach(b => b.classList.remove('active'));
+      phaseBadge.textContent = 'Manual Free-Orbit Inspection';
+    }
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - lastMouse.x;
+    const dy = e.clientY - lastMouse.y;
+    lastMouse = { x: e.clientX, y: e.clientY };
+    cam.yaw -= dx * 0.006;
+    cam.pitch = Math.max(0.06, Math.min(Math.PI / 2 - 0.02, cam.pitch + dy * 0.006));
+  });
+  window.addEventListener('pointerup', () => {
+    isDragging = false;
+  });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    cam.dist = Math.max(110, Math.min(1150, cam.dist + e.deltaY * 0.45));
+  }, { passive: false });
+
+  // Smooth interpolation helper
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+  function smoothstep(edge0, edge1, x) {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+  }
+  function lerpAngle(a, b, t) {
+    let diff = b - a;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    return a + diff * t;
+  }
+
+  // 3D Projection Math
+  function project3D(x, y, z) {
+    // Translate relative to camera target
+    const dx = x - cam.tx;
+    const dy = y - cam.ty;
+    const dz = z - cam.tz;
+
+    // Camera basis vectors from yaw & pitch
+    // Camera position relative to target:
+    const cp = Math.cos(cam.pitch);
+    const sp = Math.sin(cam.pitch);
+    const cy = Math.cos(cam.yaw);
+    const sy = Math.sin(cam.yaw);
+
+    // Forward vector (from target to camera)
+    const fx = cp * cy;
+    const fy = sp;
+    const fz = cp * sy;
+
+    // Right vector = normalize(cross(up(0,1,0), forward))
+    const rx = sy;
+    const ry = 0;
+    const rz = -cy;
+
+    // True Up vector = cross(forward, right)
+    const ux = fy * rz - fz * ry;
+    const uy = fz * rx - fx * rz;
+    const uz = fx * ry - fy * rx;
+
+    // Coordinates in camera space
+    const cx = dx * rx + dy * ry + dz * rz;
+    const cy_cam = dx * ux + dy * uy + dz * uz;
+    const cz = dx * fx + dy * fy + dz * fz; // positive towards camera
+
+    const depth = cam.dist - cz;
+    if (depth <= 10) return { visible: false };
+
+    const fov = Math.min(width, height) * 0.95;
+    const scale = fov / depth;
+
+    return {
+      visible: true,
+      x: width * 0.5 + cx * scale,
+      y: height * 0.5 - cy_cam * scale,
+      scale: scale,
+      depth: depth
+    };
+  }
+
+  // Compute Positions of Bodies at simTime
+  function getSystemPositions(t) {
+    const theta = t * ANGULAR_SPEED; // Earth's orbital angle in XZ plane
+
+    const sun = { x: 0, y: 0, z: 0 };
+    const earth = {
+      x: R_EARTH * Math.cos(theta),
+      y: 0,
+      z: R_EARTH * Math.sin(theta)
+    };
+    const l1 = {
+      x: R_L1 * Math.cos(theta),
+      y: 0,
+      z: R_L1 * Math.sin(theta)
+    };
+    const l2 = {
+      x: R_L2 * Math.cos(theta),
+      y: 0,
+      z: R_L2 * Math.sin(theta)
+    };
+    const l3 = {
+      x: R_L3 * Math.cos(theta + Math.PI),
+      y: 0,
+      z: R_L3 * Math.sin(theta + Math.PI)
+    };
+    const l4 = {
+      x: R_EARTH * Math.cos(theta + Math.PI / 3),
+      y: 0,
+      z: R_EARTH * Math.sin(theta + Math.PI / 3)
+    };
+    const l5 = {
+      x: R_EARTH * Math.cos(theta - Math.PI / 3),
+      y: 0,
+      z: R_EARTH * Math.sin(theta - Math.PI / 3)
+    };
+
+    // Aditya-L1 3D Halo Orbit around L1
+    // Local frame at L1: radial (cos theta, 0, sin theta), tangential (-sin theta, 0, cos theta), normal (0, 1, 0)
+    const haloPhase = t * 2.4;
+    const haloRadX = 11; // Radial amplitude
+    const haloRadY = 18; // Out-of-plane Z-amplitude (visual Y)
+    const haloRadZ = 26; // Tangential amplitude
+
+    const radialOff = haloRadX * Math.cos(haloPhase);
+    const tangOff = haloRadZ * Math.sin(haloPhase);
+    const vertOff = haloRadY * Math.sin(haloPhase + 0.35);
+
+    const aditya = {
+      x: l1.x + radialOff * Math.cos(theta) - tangOff * Math.sin(theta),
+      y: vertOff,
+      z: l1.z + radialOff * Math.sin(theta) + tangOff * Math.cos(theta)
+    };
+
+    return { theta, sun, earth, l1, l2, l3, l4, l5, aditya };
+  }
+
+  // Camera Choreography (2-Minute = 120s Loop)
+  function updateCamera(dt, sys) {
+    let targetYaw = cam.yaw;
+    let targetPitch = cam.pitch;
+    let targetDist = cam.dist;
+    let goalTx = 0, goalTy = 0, goalTz = 0;
+
+    if (isAutoTour) {
+      // 4 Smooth 30-second acts over 120 seconds:
+      // 0 - 30s: Angled 3D Perspective
+      // 30 - 60s: Top-Down Orbital Plane
+      // 60 - 90s: L1 Close-Up (Tracking Aditya-L1 Halo Orbit)
+      // 90 - 120s: Wide Rotating Panorama
+      if (tourTime < 30) {
+        const p = tourTime / 30;
+        phaseBadge.textContent = 'Tour Phase 1/4: Angled 3D Perspective (0:00–0:30)';
+        infoBox.innerHTML = '<strong>Angled 3D View:</strong> All 5 Lagrange points co-rotate with Earth around the Sun, maintaining constant relative geometry.';
+        targetYaw = 0.5 + p * 0.9;
+        targetPitch = 0.48 + Math.sin(p * Math.PI) * 0.1;
+        targetDist = 610;
+        goalTx = 0; goalTy = 0; goalTz = 0;
+        highlightButton('angled');
+      } else if (tourTime < 60) {
+        const p = (tourTime - 30) / 30;
+        phaseBadge.textContent = 'Tour Phase 2/4: Top-Down Orbital Plane (0:30–1:00)';
+        infoBox.innerHTML = '<strong>Equilateral Geometry:</strong> L4 and L5 form exact 60° equilateral triangles with the Sun and Earth—making them gravitationally stable.';
+        targetYaw = sys.theta + Math.PI * 0.5;
+        targetPitch = 1.48; // Nearly pure top-down
+        targetDist = 660;
+        goalTx = 0; goalTy = 0; goalTz = 0;
+        highlightButton('top');
+      } else if (tourTime < 90) {
+        const p = (tourTime - 60) / 30;
+        phaseBadge.textContent = 'Tour Phase 3/4: L1 Close-Up & Aditya-L1 Halo Orbit (1:00–1:30)';
+        infoBox.innerHTML = '<strong>ISRO Aditya-L1:</strong> Orbits L1 in a 3D periodic Halo trajectory (~1.5M km from Earth) for an uninterrupted, eclipse-free view of the Sun.';
+        // Track L1 smoothly while rotating slightly around it
+        targetYaw = sys.theta + 0.65 + Math.sin(p * Math.PI * 2) * 0.35;
+        targetPitch = 0.36;
+        targetDist = 165;
+        goalTx = sys.l1.x;
+        goalTy = 0;
+        goalTz = sys.l1.z;
+        highlightButton('l1');
+      } else {
+        const p = (tourTime - 90) / 30;
+        phaseBadge.textContent = 'Tour Phase 4/4: Wide Rotating Panorama (1:30–2:00)';
+        infoBox.innerHTML = '<strong>Collinear Points (L1, L2, L3):</strong> Lie along the Sun–Earth line. L1 observes the Sun; L2 hosts deep-space telescopes like JWST.';
+        targetYaw = 1.4 + p * Math.PI * 1.4;
+        targetPitch = 0.32 + Math.sin(p * Math.PI) * 0.22;
+        targetDist = 760;
+        goalTx = 0; goalTy = 0; goalTz = 0;
+        highlightButton('wide');
+      }
+
+      const blend = 1 - Math.exp(-dt * 2.2);
+      cam.yaw = lerpAngle(cam.yaw, targetYaw, blend);
+      cam.pitch = lerp(cam.pitch, targetPitch, blend);
+      cam.dist = lerp(cam.dist, targetDist, blend);
+      cam.tx = lerp(cam.tx, goalTx, blend);
+      cam.ty = lerp(cam.ty, goalTy, blend);
+      cam.tz = lerp(cam.tz, goalTz, blend);
+
+    } else if (manualTarget && manualTarget !== 'free') {
+      if (manualTarget === 'angled') {
+        phaseBadge.textContent = 'Manual Angle: Angled 3D Perspective';
+        infoBox.innerHTML = '<strong>Angled 3D View:</strong> Drag anywhere on the canvas to rotate freely or scroll to zoom.';
+        targetYaw = sys.theta + 0.75;
+        targetPitch = 0.5;
+        targetDist = 610;
+        goalTx = 0; goalTy = 0; goalTz = 0;
+      } else if (manualTarget === 'top') {
+        phaseBadge.textContent = 'Manual Angle: Top-Down Orbital Plane';
+        infoBox.innerHTML = '<strong>Top-Down View:</strong> Shows the 60° Sun–Earth–L4 and Sun–Earth–L5 equilateral triangles.';
+        targetYaw = sys.theta + Math.PI * 0.5;
+        targetPitch = 1.5;
+        targetDist = 660;
+        goalTx = 0; goalTy = 0; goalTz = 0;
+      } else if (manualTarget === 'l1') {
+        phaseBadge.textContent = 'Manual Angle: L1 Close-Up (Aditya-L1)';
+        infoBox.innerHTML = '<strong>Aditya-L1 Halo Orbit:</strong> 3D out-of-plane halo orbit around Sun-Earth L1 prevents solar radio interference from Earth.';
+        targetYaw = sys.theta + 0.65;
+        targetPitch = 0.35;
+        targetDist = 165;
+        goalTx = sys.l1.x; goalTy = 0; goalTz = sys.l1.z;
+      } else if (manualTarget === 'wide') {
+        phaseBadge.textContent = 'Manual Angle: Wide Rotating View';
+        infoBox.innerHTML = '<strong>Wide View:</strong> Observing the full co-orbiting L1–L5 framework in the ecliptic plane.';
+        targetYaw = cam.yaw + dt * 0.25;
+        targetPitch = 0.38;
+        targetDist = 760;
+        goalTx = 0; goalTy = 0; goalTz = 0;
+      }
+
+      const blend = 1 - Math.exp(-dt * 3.5);
+      cam.yaw = lerpAngle(cam.yaw, targetYaw, blend);
+      cam.pitch = lerp(cam.pitch, targetPitch, blend);
+      cam.dist = lerp(cam.dist, targetDist, blend);
+      cam.tx = lerp(cam.tx, goalTx, blend);
+      cam.ty = lerp(cam.ty, goalTy, blend);
+      cam.tz = lerp(cam.tz, goalTz, blend);
+    }
+  }
+
+  function highlightButton(angleName) {
+    angleBtns.forEach(b => {
+      if (b.getAttribute('data-angle') === angleName) b.classList.add('active');
+      else b.classList.remove('active');
+    });
+  }
+
+  // Drawing Helpers
+  function drawLine3D(p1, p2, color, lineWidth = 1, dashed = false) {
+    const a = project3D(p1.x, p1.y, p1.z);
+    const b = project3D(p2.x, p2.y, p2.z);
+    if (!a.visible || !b.visible) return;
+    ctx.save();
+    ctx.beginPath();
+    if (dashed) ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawCircleOrbit(radius, color, lineWidth = 1.2, dashed = false) {
+    const segments = 120;
+    ctx.save();
+    ctx.beginPath();
+    if (dashed) ctx.setLineDash([4, 6]);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    let started = false;
+    for (let i = 0; i <= segments; i++) {
+      const a = (i / segments) * Math.PI * 2;
+      const p = project3D(radius * Math.cos(a), 0, radius * Math.sin(a));
+      if (p.visible) {
+        if (!started) {
+          ctx.moveTo(p.x, p.y);
+          started = true;
+        } else {
+          ctx.lineTo(p.x, p.y);
+        }
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawAdityaHaloTrail(theta, l1) {
+    const steps = 64;
+    const haloRadX = 11;
+    const haloRadY = 18;
+    const haloRadZ = 26;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
+    ctx.lineWidth = 2;
+    let started = false;
+    for (let i = 0; i <= steps; i++) {
+      const hp = (i / steps) * Math.PI * 2;
+      const radialOff = haloRadX * Math.cos(hp);
+      const tangOff = haloRadZ * Math.sin(hp);
+      const vertOff = haloRadY * Math.sin(hp + 0.35);
+
+      const wx = l1.x + radialOff * Math.cos(theta) - tangOff * Math.sin(theta);
+      const wy = vertOff;
+      const wz = l1.z + radialOff * Math.sin(theta) + tangOff * Math.cos(theta);
+
+      const p = project3D(wx, wy, wz);
+      if (p.visible) {
+        if (!started) {
+          ctx.moveTo(p.x, p.y);
+          started = true;
+        } else {
+          ctx.lineTo(p.x, p.y);
+        }
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function positionLabel(el, pos3D, offsetY = -18, offsetX = 0) {
+    const p = project3D(pos3D.x, pos3D.y, pos3D.z);
+    if (!p.visible || p.x < -100 || p.x > width + 100 || p.y < -100 || p.y > height + 100) {
+      el.style.opacity = '0';
+      return;
+    }
+    el.style.opacity = '1';
+    el.style.left = `${p.x + offsetX}px`;
+    el.style.top = `${p.y + offsetY}px`;
+  }
+
+  // Main Render Loop
+  let lastTimestamp = performance.now();
+
+  function render(now) {
+    const dt = Math.min((now - lastTimestamp) / 1000, 0.1);
+    lastTimestamp = now;
+
+    if (isPlaying) {
+      simTime += dt;
+      tourTime = (tourTime + dt) % TOUR_DURATION;
+    }
+
+    // Update Timer HUD
+    const mins = Math.floor(tourTime / 60);
+    const secs = Math.floor(tourTime % 60);
+    timerDisplay.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} / 02:00`;
+    tourProgress.style.width = `${(tourTime / TOUR_DURATION) * 100}%`;
+
+    const sys = getSystemPositions(simTime);
+    updateCamera(dt, sys);
+
+    // Clear background
+    ctx.fillStyle = '#03050a';
+    ctx.fillRect(0, 0, width, height);
+
+    // Draw Stars
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      const p = project3D(s.x, s.y, s.z);
+      if (p.visible) {
+        ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Draw Subtle Ecliptic Coordinate Grid
+    const gridRadius = 320;
+    for (let r = 80; r <= gridRadius; r += 80) {
+      drawCircleOrbit(r, 'rgba(148, 163, 184, 0.08)', 1, false);
+    }
+
+    // Draw Earth's Main Orbit
+    drawCircleOrbit(R_EARTH, 'rgba(56, 189, 248, 0.35)', 1.6, false);
+
+    // Draw Collinear Axis (L3 -- Sun -- L1 -- Earth -- L2)
+    drawLine3D(sys.l3, sys.l2, 'rgba(148, 163, 184, 0.35)', 1.2, true);
+
+    // Draw Equilateral Triangles (Sun-Earth-L4 and Sun-Earth-L5)
+    drawLine3D(sys.sun, sys.l4, 'rgba(52, 211, 153, 0.32)', 1.2, true);
+    drawLine3D(sys.earth, sys.l4, 'rgba(52, 211, 153, 0.32)', 1.2, true);
+    drawLine3D(sys.sun, sys.l5, 'rgba(52, 211, 153, 0.32)', 1.2, true);
+    drawLine3D(sys.earth, sys.l5, 'rgba(52, 211, 153, 0.32)', 1.2, true);
+
+    // Draw Aditya-L1 3D Halo Orbit Ring around L1
+    drawAdityaHaloTrail(sys.theta, sys.l1);
+
+    // Depth-sort 3D celestial bodies & Lagrange markers so occlusion is physically accurate
+    const renderables = [
+      { id: 'sun', pos: sys.sun, radius: 26, color: '#facc15', glow: '#f59e0b' },
+      { id: 'earth', pos: sys.earth, radius: 10, color: '#38bdf8', glow: '#0284c7' },
+      { id: 'l1', pos: sys.l1, radius: 4.5, color: '#fb923c', isCross: true },
+      { id: 'l2', pos: sys.l2, radius: 4.5, color: '#c084fc', isCross: true },
+      { id: 'l3', pos: sys.l3, radius: 4.5, color: '#94a3b8', isCross: true },
+      { id: 'l4', pos: sys.l4, radius: 5, color: '#34d399', isCross: true },
+      { id: 'l5', pos: sys.l5, radius: 5, color: '#34d399', isCross: true },
+      { id: 'aditya', pos: sys.aditya, radius: 4.5, color: '#f43f5e', glow: '#fb7185', isSatellite: true }
+    ];
+
+    renderables.forEach(item => {
+      item.proj = project3D(item.pos.x, item.pos.y, item.pos.z);
+    });
+
+    // Sort farthest first
+    renderables.sort((a, b) => (b.proj.depth || 0) - (a.proj.depth || 0));
+
+    renderables.forEach(item => {
+      const p = item.proj;
+      if (!p || !p.visible) return;
+
+      const r = Math.max(3, item.radius * p.scale * 1.15);
+
+      if (item.id === 'sun') {
+        const grad = ctx.createRadialGradient(p.x, p.y, r * 0.2, p.x, p.y, r * 3.2);
+        grad.addColorStop(0, 'rgba(254, 240, 138, 1)');
+        grad.addColorStop(0.3, 'rgba(250, 204, 21, 0.75)');
+        grad.addColorStop(0.65, 'rgba(245, 158, 11, 0.2)');
+        grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r * 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (item.id === 'earth') {
+        const grad = ctx.createRadialGradient(p.x, p.y, r * 0.3, p.x, p.y, r * 2.4);
+        grad.addColorStop(0, 'rgba(56, 189, 248, 0.9)');
+        grad.addColorStop(1, 'rgba(2, 132, 199, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (item.isSatellite) {
+        // Aditya-L1 spacecraft glowing marker + solar panels
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.fillStyle = '#fda4af';
+        ctx.shadowColor = '#f43f5e';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(3.5, r * 0.8), 0, Math.PI * 2);
+        ctx.fill();
+        // Solar wings
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-10, -2, 6, 4);
+        ctx.fillRect(4, -2, 6, 4);
+        ctx.restore();
+      } else if (item.isCross) {
+        // Lagrange Point Crosshair & Ring
+        ctx.save();
+        ctx.strokeStyle = item.color;
+        ctx.lineWidth = 1.8;
+        const s = 6;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, s, 0, Math.PI * 2);
+        ctx.moveTo(p.x - s - 3, p.y);
+        ctx.lineTo(p.x + s + 3, p.y);
+        ctx.moveTo(p.x, p.y - s - 3);
+        ctx.lineTo(p.x, p.y + s + 3);
+        ctx.stroke();
+        ctx.restore();
+      }
+    });
+
+    // Update Floating HTML Labels
+    positionLabel(labels.sun, sys.sun, -34);
+    positionLabel(labels.earth, sys.earth, -22);
+    positionLabel(labels.l1, sys.l1, 22);
+    positionLabel(labels.aditya, sys.aditya, -20);
+    positionLabel(labels.l2, sys.l2, -18);
+    positionLabel(labels.l3, sys.l3, -18);
+    positionLabel(labels.l4, sys.l4, -18);
+    positionLabel(labels.l5, sys.l5, -18);
+
+    requestAnimationFrame(render);
+  }
+
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
